@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>轻量数据采集与分析工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-center text-gray-800 mb-8">📊 轻量数据采集与分析工具</h1>
+        
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white rounded-2xl shadow-lg p-6">
+                <h2 class="text-xl font-bold text-gray-700 mb-4">🕷️ 数据采集</h2>
+                <div class="space-y-3">
+                    <!-- <button onclick="crawlData('news')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-300 shadow-md">爬取新闻 (HackerNews)</button> -->
+                    <button onclick="crawlData('quotes')" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-300 shadow-md">爬取名言 (QuotesToScrape)</button>
+                    <button onclick="crawlData('books')" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-300 shadow-md">爬取书籍 (BooksToScrape)</button>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-2xl shadow-lg p-6">
+                <h2 class="text-xl font-bold text-gray-700 mb-4">📁 上传数据</h2>
+                <div class="space-y-3">
+                    <input type="file" id="fileInput" accept=".csv" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    <button onclick="uploadFile()" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-300 shadow-md">上传文件</button>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-2xl shadow-lg p-6">
+                <h2 class="text-xl font-bold text-gray-700 mb-4">📊 数据列表</h2>
+                <button onclick="loadFiles()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-300 shadow-md mb-3">刷新列表</button>
+                <div id="fileList" class="text-sm text-gray-600"></div>
+            </div>
+        </div>
+        
+        <div id="dataContainer" class="hidden">
+            <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+                <div class="flex flex-wrap gap-3 items-center justify-between">
+                    <h2 class="text-xl font-bold text-gray-700">📋 数据预览</h2>
+                    <div class="flex gap-3">
+                        <button onclick="processCurrentData()" class="bg-orange-600 hover:bg-orange-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-300 shadow-md">清洗分析</button>
+                        <button onclick="exportToExcel()" class="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-300 shadow-md">导出Excel</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="statsContainer" class="bg-white rounded-2xl shadow-lg p-6 mb-6 hidden">
+                <h3 class="text-lg font-bold text-gray-700 mb-4">📈 统计信息</h3>
+                <div id="statsContent" class="grid md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+            </div>
+            
+            <div class="bg-white rounded-2xl shadow-lg p-6 overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200" id="dataTable">
+                    <thead id="tableHead" class="bg-gray-50"></thead>
+                    <tbody id="tableBody" class="bg-white divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div id="message" class="mt-6 p-4 rounded-xl text-center hidden"></div>
+    </div>
+
+    <script>
+        let currentFilename = null;
+        let currentData = null;
+        
+        function showMessage(text, isError = false) {
+            const msgEl = document.getElementById('message');
+            msgEl.textContent = text;
+            msgEl.className = `mt-6 p-4 rounded-xl text-center ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            msgEl.classList.remove('hidden');
+            setTimeout(() => msgEl.classList.add('hidden'), 5000);
+        }
+        
+        async function crawlData(source) {
+            try {
+                const res = await axios.post(`/api/crawl/${source}`);
+                currentFilename = res.data.filename;
+                currentData = res.data.data;
+                showMessage(res.data.message);
+                renderTable(res.data.data);
+                document.getElementById('dataContainer').classList.remove('hidden');
+                loadFiles();
+            } catch (e) {
+                showMessage('爬取失败: ' + (e.response?.data?.detail || e.message), true);
+            }
+        }
+        
+        async function uploadFile() {
+            const file = document.getElementById('fileInput').files[0];
+            if (!file) {
+                showMessage('请选择文件', true);
+                return;
+            }
+            const formData = new FormData();
+            formData.append('file', file);
+            try {
+                const res = await axios.post('/api/upload', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                });
+                currentFilename = res.data.filename;
+                showMessage(res.data.message);
+                loadFiles();
+            } catch (e) {
+                showMessage('上传失败: ' + (e.response?.data?.detail || e.message), true);
+            }
+        }
+        
+        async function loadFiles() {
+            try {
+                const res = await axios.get('/api/files/data');
+                const files = res.data.files;
+                const html = files.map(f => `
+                    <div class="p-2 border-b cursor-pointer hover:bg-blue-50 rounded" onclick="loadData('${f.name}')">
+                        <div class="font-medium text-gray-800">${f.name}</div>
+                        <div class="text-xs text-gray-500">${f.modified} · ${(f.size/1024).toFixed(1)}KB</div>
+                    </div>
+                `).join('');
+                document.getElementById('fileList').innerHTML = html || '<div class="text-gray-400">暂无文件</div>';
+            } catch (e) {
+                showMessage('加载文件列表失败', true);
+            }
+        }
+        
+        async function loadData(filename) {
+            currentFilename = filename;
+            try {
+                const res = await axios.post('/api/process', null, { params: { filename } });
+                currentData = res.data.result.data;
+                renderStats(res.data.result.stats);
+                renderTable(res.data.result.data);
+                document.getElementById('dataContainer').classList.remove('hidden');
+                showMessage(res.data.message);
+            } catch (e) {
+                showMessage('加载数据失败: ' + (e.response?.data?.detail || e.message), true);
+            }
+        }
+        
+        async function processCurrentData() {
+            if (!currentFilename) {
+                showMessage('请先选择数据', true);
+                return;
+            }
+            try {
+                const res = await axios.post('/api/process', null, { params: { filename: currentFilename } });
+                currentData = res.data.result.data;
+                renderStats(res.data.result.stats);
+                renderTable(res.data.result.data);
+                showMessage(res.data.message);
+            } catch (e) {
+                showMessage('处理失败: ' + (e.response?.data?.detail || e.message), true);
+            }
+        }
+        
+        async function exportToExcel() {
+            if (!currentFilename) {
+                showMessage('请先选择数据', true);
+                return;
+            }
+            try {
+                const res = await axios.post('/api/export/excel', null, {
+                    params: { filename: currentFilename },
+                    responseType: 'blob'
+                });
+                const url = window.URL.createObjectURL(new Blob([res.data]));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `export_${currentFilename.replace('.csv', '.xlsx')}`;
+                a.click();
+                window.URL.revokeObjectURL(url);
+                showMessage('导出成功');
+            } catch (e) {
+                showMessage('导出失败: ' + e.message, true);
+            }
+        }
+        
+        function renderStats(stats) {
+            const container = document.getElementById('statsContainer');
+            const content = document.getElementById('statsContent');
+            container.classList.remove('hidden');
+            content.innerHTML = `
+                <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                    <div class="text-gray-600 text-sm">总行数</div>
+                    <div class="text-2xl font-bold text-blue-700">${stats.total_rows}</div>
+                </div>
+                <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+                    <div class="text-gray-600 text-sm">清洗后</div>
+                    <div class="text-2xl font-bold text-green-700">${stats.clean_rows}</div>
+                </div>
+                <div class="bg-orange-50 p-4 rounded-lg border border-orange-200">
+                    <div class="text-gray-600 text-sm">去重数</div>
+                    <div class="text-2xl font-bold text-orange-700">${stats.duplicates_removed}</div>
+                </div>
+                <div class="bg-purple-50 p-4 rounded-lg border border-purple-200">
+                    <div class="text-gray-600 text-sm">列数</div>
+                    <div class="text-2xl font-bold text-purple-700">${stats.columns.length}</div>
+                </div>
+            `;
+        }
+        
+        function renderTable(data) {
+            if (!data || data.length === 0) return;
+            const cols = Object.keys(data[0]);
+            document.getElementById('tableHead').innerHTML = `
+                <tr>
+                    ${cols.map(c => `<th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">${c}</th>`).join('')}
+                </tr>
+            `;
+            document.getElementById('tableBody').innerHTML = data.map(row => `
+                <tr class="hover:bg-gray-50">
+                    ${cols.map(c => `<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">${row[c] || ''}</td>`).join('')}
+                </tr>
+            `).join('');
+        }
+        
+        loadFiles();
+    </script>
+</body>
+</html>
